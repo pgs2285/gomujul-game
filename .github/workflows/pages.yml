@@ -1,6 +1,7 @@
 name: 웹 게임 올리기
-# 자동 실행은 꺼 두었다. 웹에 공개할 때 Actions 탭에서 직접 실행한다
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
