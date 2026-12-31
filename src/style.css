@@ -23,7 +23,7 @@ button:focus-visible{outline:4px solid var(--pink);outline-offset:2px}
 h1{margin:0;font-size:32px;line-height:1.05;font-weight:400}
 .lft{font-size:17px;white-space:nowrap}#score{font-size:36px;font-weight:400;display:inline-block;min-width:54px;text-align:right;line-height:1;font-variant-numeric:tabular-nums}
 .row{display:flex;align-items:center;gap:10px;font-size:15px;line-height:1;padding:0 4px 5px}
-#tank{background:var(--pink)}.band.lack #tank{background:#ff8a1f}.band.gain div{animation:gain .4s}@keyframes gain{50%{transform:scaleY(1.7);box-shadow:0 0 0 3px #fff}}
+#tank{background:var(--pink)}.band.lack #tank{background:#ff8a1f}.band div{position:relative}.band.help div{height:18px;margin:-2px 0;border-radius:9px;box-shadow:0 0 0 3px var(--sun)}.band.help div::after{content:'5개 묶으면 가득!';position:absolute;inset:0;font-size:13px;line-height:18px;text-align:center;color:var(--ink)}.band.gain div{animation:gain .4s}@keyframes gain{50%{transform:scaleY(1.7);box-shadow:0 0 0 3px #fff}}
 .row span{width:44px;font-variant-numeric:tabular-nums;flex:none}.row div{flex:1;height:14px;border-radius:7px;background:#25104a33;overflow:hidden}
 .row i{display:block;height:100%;border-radius:7px;background:var(--ink);transform-origin:left}
 .low #time{background:#e5173f;animation:p .4s infinite alternate}@keyframes p{to{opacity:.45}}
