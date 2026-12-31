@@ -1,4 +1,4 @@
-// 전면 광고. 지금은 꺼져 있다. 켜기 전에 README 의 "광고 연습"을 읽을 것.
+// 전면 광고. 지금은 꺼져 있다.
 import { sdk } from './platform.js';
 
 export const ADS_ON = false;                          // true 로 바꾸면 켜진다
