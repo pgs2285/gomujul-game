@@ -2,4 +2,3 @@ node_modules
 dist
 *.ait
 .env*
-README.local.md
