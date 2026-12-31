@@ -2,7 +2,7 @@ import{load,save,onBack,close,boot}from'./platform.js';
 import{adTurn,showAd,preloadAd}from'./ads.js';
 
 const $=i=>document.getElementById(i),R=n=>Math.floor(Math.random()*n),pick=a=>a[R(a.length)],TAU=Math.PI*2;
-const W=9,H=12,GW=W+.5,GH=H*.925+.275,TIME=60,STAR=9,MAX=26,TOTAL=300,SLACK=.3,TIGHT=.42; // TIGHT: 줄이 떨리기 시작하는 지점
+const W=9,H=12,GW=W+.5,GH=H*.925+.275,TIME=60,STAR=9,SPIKE=8,SAFE=50,SPIKES=3,MAX=26,TOTAL=300,SLACK=.3,TIGHT=.42; // TIGHT: 줄이 떨리기 시작하는 지점
 const STEP=[[12,3,'싹쓸이!'],[8,2,'콰광!'],[5,1,'펑!']]; // [묶은 개수, 덤 배수, 이름]
 const step=n=>STEP.find(a=>n>=a[0])||[0,0,''];
 const BAND=.32,TANK=40,FILL=.8,LEAST=7.5; // 고무줄 총량, 초당 회복량, 바닥나도 언제나 쓸 수 있는 길이(칸)
@@ -10,6 +10,7 @@ const need=k=>k+4.5; // k개를 넉넉히 두를 수 있는 길이. 고무줄이
 const back=n=>n>=8?1:n>=5?.6:n===4?.3:n===3?.2:n===2?.1:0; // 묶은 개수별로 돌려받는 비율 (12개부터는 가득 채움)
 // MAX: 고무줄 한계 길이(칸)
 const COL=['#ff5147','#36a4ff','#ffc928','#3ecf6e','#c77dff'],DARK=['#a81f1f','#1257a6','#b07400','#127a3a','#7130b0'];
+COL[SPIKE]='#a59db8';DARK[SPIKE]='#3a3150'; // 가시 젤리: SAFE개를 없앤 뒤부터, 한 화면에 SPIKES개까지
 const cv=$('c'),gx=cv.getContext('2d'),hc=$('hc'),hx2=hc.getContext('2d');let x=gx;let S=50,DPR=1; // S: 한 칸 크기
 let it=[],path=null,len=0,fx=[],pool=0,gone=0,shown=TOTAL,left=TIME,run=false,over=false,most=0,pops=0,best=null,shake=0,last=0,ptr=null,demo=0,ac;
 let calm=matchMedia('(prefers-reduced-motion:reduce)').matches,mute=false;
@@ -22,12 +23,14 @@ const SC=[0,2,4,7,9],note=i=>294*2**((SC[i%5]+12*Math.min(3,Math.floor(i/5)))/12
 const near=(r,c)=>it.find(p=>p.r===r&&p.c===c);
 function color(r,c){
   const n=4;
+  if(gone>=SAFE&&pool>8&&Math.random()<.07&&it.filter(p=>p.k===SPIKE).length<SPIKES)return SPIKE;
   if(Math.random()<.42){const q=[near(r+1,c),near(r+1,c+(r%2?1:-1)),near(r,c-1)].filter(p=>p&&p.k<n);if(q.length)return pick(q).k}
   return R(n);
 }
 function settle(){
   const top=[];for(let c=0;c<W;c++){let r=H-1;it.filter(p=>p.c===c).sort((a,b)=>b.r-a.r).forEach(p=>{p.r=r--});top[c]=r}
   const cnt=Array(W).fill(0);while(pool>0){const m=Math.max(...top);if(m<0)break;const c=pick(top.map((v,i)=>i).filter(i=>top[i]===m)),r0=top[c]--;pool--;it.push({r:r0,c,k:color(r0,c),x:px(r0,c),y:-.8-cnt[c]++*.95,vy:0,w:0,b:R(400)/100,q:0})}
+  if(!pool)it.forEach(p=>{if(p.k===SPIKE){p.k=R(4);p.q=1}}); // 마지막에는 가시가 보통 젤리로 변한다
 }
 // ---- 고무줄 판정
 function inside(p,P){let o=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)o=!o}return o}
@@ -36,13 +39,13 @@ function edge(p,P){let d=1e9;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=
 function grab(P){
   if(P.length<4)return{s:[],k:STAR,bad:[]};const A=[],B=[];
   for(const p of it){const q={x:px(p.r,p.c),y:py(p.r)},i=inside(q,P),d=edge(q,P);if(i&&d>SLACK)A.push(p);else if(i||d<SLACK)B.push([p,i])}
-  const v={};A.forEach(p=>p.k!==STAR&&(v[p.k]=(v[p.k]||0)+3));if(!Object.keys(v).length)B.forEach(([p,i])=>p.k!==STAR&&i&&(v[p.k]=(v[p.k]||0)+1));
+  const v={};A.forEach(p=>p.k<SPIKE&&(v[p.k]=(v[p.k]||0)+3));if(!Object.keys(v).length)B.forEach(([p,i])=>p.k<SPIKE&&i&&(v[p.k]=(v[p.k]||0)+1));
   const ks=Object.keys(v).sort((a,b)=>v[b]-v[a]),k=ks.length?+ks[0]:STAR,bad=A.filter(p=>p.k!==STAR&&p.k!==k);
   return{s:A.concat(B.filter(([p,i])=>p.k===k||p.k===STAR&&i).map(b=>b[0])),k,bad};
 }
 function hull(P){P=P.slice().sort((a,b)=>a.x-b.x||a.y-b.y);const f=Q=>{const h=[];for(const p of Q){while(h.length>1&&(h[h.length-1].x-h[h.length-2].x)*(p.y-h[h.length-2].y)-(h[h.length-1].y-h[h.length-2].y)*(p.x-h[h.length-2].x)<=0)h.pop();h.push(p)}h.pop();return h};return f(P).concat(f(P.reverse()))}
 // ---- 고무줄 물리: 줄 위의 점마다 옆으로 떨리는 파동을 계산한다 (판정은 손가락이 그린 길 그대로)
-let tank=TANK,lack=false,off=[],vel=[],vis=[],creak=0;
+let met=false,tank=TANK,lack=false,off=[],vel=[],vis=[],creak=0;
 function resample(P,g){const o=[P[0]];let rest=g;for(let i=1;i<P.length;i++){let a=P[i-1];const b=P[i];let d=Math.hypot(b.x-a.x,b.y-a.y);while(d>=rest&&d>0){const u=rest/d;a={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u};o.push(a);d-=rest;rest=g}rest-=d}o.push(P[P.length-1]);return o}
 function strum(dt){
   const Q=resample(path,.25),n=Q.length,T=Math.min(1,len/MAX);while(off.length<n){off.push(0);vel.push(0)}off.length=vel.length=n;
@@ -54,7 +57,7 @@ function strum(dt){
 function press(p){let d=.52,X=0,Y=0;for(const q of vis){const e=Math.hypot(p.x-q.x,p.y-q.y);if(e<d){d=e;X=p.x-q.x;Y=p.y-q.y}}const l=Math.hypot(X,Y);return l>.02?[X/l*(.52-d)*.45,Y/l*(.52-d)*.45]:[0,0]}
 // 5개 이상 묶으면, 묶음에서 가까운 순서대로 색에 상관없이 함께 터진다
 function extra(g){const n=g.s.length,m=step(n)[1]*n;if(!m||g.bad.length)return[];const A=g.s.map(p=>[px(p.r,p.c),py(p.r)]),cx=A.reduce((a,b)=>a+b[0],0)/n,cy=A.reduce((a,b)=>a+b[1],0)/n;
-  return it.filter(p=>!g.s.includes(p)).map(p=>{const X=px(p.r,p.c),Y=py(p.r);return[Math.min(...A.map(a=>Math.hypot(a[0]-X,a[1]-Y)))+Math.hypot(X-cx,Y-cy)*.12,p]}).sort((a,b)=>a[0]-b[0]).slice(0,m).map(a=>a[1])}
+  return it.filter(p=>!g.s.includes(p)).map(p=>{const X=px(p.r,p.c),Y=py(p.r);return[Math.min(...A.map(a=>Math.hypot(a[0]-X,a[1]-Y)))+Math.hypot(X-cx,Y-cy)*.12-(p.k===SPIKE?.7:0),p]}).sort((a,b)=>a[0]-b[0]).slice(0,m).map(a=>a[1])}
 function twang(f,v=.09,d=.45){if(mute||quiet)return;try{ac=ac||new(window.AudioContext||webkitAudioContext)();const t=ac.currentTime,o=ac.createOscillator(),l=ac.createOscillator(),lg=ac.createGain(),a=ac.createGain(),q=ac.createBiquadFilter();o.type='sawtooth';o.frequency.setValueAtTime(f*1.7,t);o.frequency.exponentialRampToValueAtTime(f,t+.07);l.frequency.value=24;lg.gain.setValueAtTime(f*.16,t);lg.gain.exponentialRampToValueAtTime(1,t+d);q.type='lowpass';q.frequency.setValueAtTime(2600,t);q.frequency.exponentialRampToValueAtTime(300,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);l.connect(lg).connect(o.frequency);o.connect(q).connect(a).connect(ac.destination);o.start(t);l.start(t);o.stop(t+d);l.stop(t+d)}catch(e){}}
 let cur={s:[],k:STAR,bad:[],ex:[]};
 function measure(){let l=0;for(let i=1;i<path.length;i++)l+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);const a=path[0],b=path[path.length-1];return l+Math.hypot(a.x-b.x,a.y-b.y)*.5}
@@ -69,7 +72,8 @@ cv.onpointermove=e=>{
   if(cur.bad.length&&!b)beep(150,.12,120,'square',0,.04);else if(cur.s.length>n&&!cur.bad.length)beep(note(cur.s.length-1),.1);
   if(len>MAX)snap('너무 늘어나서 끊어졌어요!');
 };
-cv.onpointerup=cv.onpointercancel=()=>{want=false;if(!path)return;cur=grab(path);cur.ex=extra(cur);if(cur.bad.length)return snap('다른 색이 섞여서 튕겨 나갔어요!');if(!cur.s.length){path=null;return}pop()};
+cv.onpointerup=cv.onpointercancel=()=>{want=false;if(!path)return;cur=grab(path);cur.ex=extra(cur);if(cur.bad.length)return snap(prick()?'가시에 찔려서 끊어졌어요!':'다른 색이 섞여서 튕겨 나갔어요!');if(!cur.s.length){path=null;return}pop()};
+const prick=()=>cur.bad.some(p=>p.k===SPIKE);
 function kick(e,c){e.classList.remove(c);void e.offsetWidth;e.classList.add(c)}
 function snap(t){tank=Math.max(0,tank-len*.5);cur.bad.forEach(p=>p.w=1);if(!calm&&vis.length>3){const T=len/MAX,m=vis.length>>1;fx.push({t:0,d:.75,type:'rope',P:vis.map((q,i)=>{const a=vis[Math.max(0,i-1)],b=vis[Math.min(vis.length-1,i+1)],e=(i<m?1:-1)*(1-Math.abs(i-m)/m);return{x:q.x,y:q.y,vx:(a.x-b.x)*e*(14+T*22)+(Math.random()-.5)*3,vy:(a.y-b.y)*e*(14+T*22)-2-Math.random()*3}}),m})}path=null;shake=.25;say(t);twang(95,.12,.35)}
 function pop(){
@@ -77,7 +81,7 @@ function pop(){
   const all=n+ex.length;pops++;gone+=all;if(sp[1]>2)tank=TANK;else tank=Math.max(0,tank-len*(1-back(n))); const up=n>2&&tank<need(n+1);if(up)tank=need(n+1);
   if(n>1)kick(document.querySelector('.band'),'gain');most=Math.max(most,all);it=it.filter(p=>!s.includes(p)&&!ex.includes(p));const rest=TOTAL-gone;fx.push({t:0,d:calm?.05:BAND,type:'band',P:vis.length>3?vis:path,H:H0,s,x:mx,y:my,k,n,T,ex,sp,all});path=null;
   twang(150+T*170,.07+T*.05);if(!rest)return finish(true);
-  say(rest<=15?`${rest}개만 더!`:up?`${n}개 성공! 다음은 ${n+1}개까지 묶을 수 있어요`:sp[1]?sp[1]>2?'싹쓸이! 고무줄이 가득 찼어요':sp[1]>1?`${all}개 콰광! 고무줄을 돌려받았어요`:`${n}개 묶어서 ${all}개가 터졌어요!`:n===4?'하나만 더 묶었으면 폭발!':tank<LEAST?'고무줄이 얼마 없어요. 크게 묶으면 돌려받아요!':'5개부터는 주변까지 터져요');
+  say(rest<=15?`${rest}개만 더!`:ex.some(p=>p.k===SPIKE)?'가시까지 날려 버렸어요!':up?`${n}개 성공! 다음은 ${n+1}개까지 묶을 수 있어요`:sp[1]?sp[1]>2?'싹쓸이! 고무줄이 가득 찼어요':sp[1]>1?`${all}개 콰광! 고무줄을 돌려받았어요`:`${n}개 묶어서 ${all}개가 터졌어요!`:n===4?'하나만 더 묶었으면 폭발!':tank<LEAST?'고무줄이 얼마 없어요. 크게 묶으면 돌려받아요!':'5개부터는 주변까지 터져요');
 }
 // 남은 젤리가 모두 다른 색이면 같은 색으로 바꿔, 마지막 한 번에 묶을 수 있게 한다
 function reroll(){
@@ -85,7 +89,7 @@ function reroll(){
   tank=TANK;const k=pick(it).k;it.forEach((p,i)=>{p.k=k;p.q=1;beep(note(i+4),.18,note(i+4),'triangle',.15+i*.08)});fx.push({t:-.15,d:1.1,type:'txt',x:GW/2,y:GH*.4,s:'색깔 변신!',z:1.1,c:'#ffd23c'});say('모두 같은 색이 됐어요. 한 번에 묶으세요!');
 }
 function burst(f){
-  const n=f.n,k=f.sp[1];if(!over){settle();reroll()}shake=Math.max(shake,calm?0:[.1,.3,.5,.8][k]);
+  const n=f.n,k=f.sp[1];if(!over){settle();reroll();if(!met&&it.some(p=>p.k===SPIKE)){met=true;say('가시다! 옆에서 5개를 터뜨려 날리세요');beep(200,.25,120,'square',.1,.04)}}shake=Math.max(shake,calm?0:[.1,.3,.5,.8][k]);
   for(let i=0;i<Math.min(12,f.all);i++)beep(note(i+k*3),.16,note(i+k*3),'triangle',i*.03);beep(120-k*18,.2+k*.18,38,'sine',0,.13+k*.05);if(k)beep(700,.12+k*.08,60,'sawtooth',0,.03+k*.015);try{navigator.vibrate?.([10,40,70,120][k])}catch(e){}
   if(!calm){
     fx.push({t:0,d:.85,type:'loop',x:f.x,y:f.y,vx:(Math.random()-.5)*7,vy:-8-k*2,a:Math.random()*3,z:.55+n*.03});
@@ -102,18 +106,19 @@ function jelly(p,X,Y,z,mood){
   const k=p.k,r=.4*z;x.save();x.translate(X,Y);if(mood===3&&!calm)x.translate(Math.sin(last*.06+p.b*9)*.035,0);if(p.w>0)x.translate(Math.sin(p.w*40)*.09*p.w,0);if(p.q>0)x.scale(1+p.q*.25,1-p.q*.2);
   x.beginPath();
   if(k===STAR){for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=r*(i%2?.62:1.12);x.lineTo(Math.cos(a)*q,Math.sin(a)*q)}x.closePath()}
+  else if(k===SPIKE){for(let i=0;i<20;i++){const a=i*TAU/20-Math.PI/2,q=r*(i%2?.8:1.3);x.lineTo(Math.cos(a)*q,Math.sin(a)*q)}x.closePath()}
   else if(k===0)x.arc(0,0,r,0,TAU);
   else if(k===1)x.roundRect(-r*.92,-r*.92,r*1.84,r*1.84,r*.42);
   else if(k===2){x.moveTo(0,-r*.88);x.lineTo(r*.92,r*.72);x.lineTo(-r*.92,r*.72);x.closePath()}
   else if(k===3){for(let i=0;i<6;i++)x.lineTo(Math.cos(i*TAU/6)*r*1.02,Math.sin(i*TAU/6)*r*1.02);x.closePath()}
   else{x.moveTo(0,-r*1.12);x.lineTo(r*1.05,0);x.lineTo(0,r*1.12);x.lineTo(-r*1.05,0);x.closePath()}
-  const c=k===STAR?'#fff':COL[k];x.lineJoin='round';x.lineWidth=.14*z;x.strokeStyle=x.fillStyle=c;x.stroke();x.fill();
+  const c=k===STAR?'#fff':COL[k];x.lineJoin='round';x.lineWidth=(k===SPIKE?.03:.14)*z;x.strokeStyle=x.fillStyle=c;x.stroke();x.fill();
   if(mood===1){x.lineWidth=.06;x.strokeStyle='#fff';x.stroke()}else if(mood===3){x.lineWidth=.06;x.strokeStyle='#fff';x.setLineDash([.12,.1]);x.stroke();x.setLineDash([])}
   x.fillStyle='#ffffff70';x.beginPath();x.ellipse(-r*.32,-r*(k===2?.1:.5),r*.2,r*.11,-.6,0,TAU);x.fill();
   const ey=k===2?r*.2:-r*.02,d=k===STAR?'#5a4a7a':DARK[k];let lx=0,ly=0;if(ptr){const a=Math.atan2(ptr.y-Y,ptr.x-X);lx=Math.cos(a)*r*.09;ly=Math.sin(a)*r*.09}
   const blink=(last/1000+p.b)%4<.12;x.fillStyle='#fff';for(const s of[-1,1]){x.beginPath();x.ellipse(s*r*.33,ey,r*.21,blink?r*.03:r*.24,0,0,TAU);x.fill()}
   if(!blink){x.fillStyle='#25104a';for(const s of[-1,1]){x.beginPath();x.arc(s*r*.33+lx,ey+ly,r*.12,0,TAU);x.fill()}}
-  x.strokeStyle=x.fillStyle=d;x.lineWidth=r*.11;x.lineCap='round';x.beginPath();
+  x.strokeStyle=x.fillStyle=d;x.lineWidth=r*.11;x.lineCap='round';if(k===SPIKE){x.beginPath();for(const s of[-1,1]){x.moveTo(s*r*.6,ey-r*.42);x.lineTo(s*r*.14,ey-r*.2)}x.stroke();if(!mood)mood=2}x.beginPath();
   if(mood===1){x.arc(0,ey+r*.32,r*.17,0,Math.PI);x.fill()}else if(mood===3){x.ellipse(0,ey+r*.42,r*.13,r*.17,0,0,TAU);x.fill()}else if(mood===2){x.arc(0,ey+r*.56,r*.15,Math.PI*1.15,Math.PI*1.85);x.stroke()}else{x.arc(0,ey+r*.27,r*.14,.3,Math.PI-.3);x.stroke()}
   x.restore();
 }
@@ -167,7 +172,7 @@ function frame(t){
     const J=()=>{trace(vis.length>1?vis:path);const X=b.x-a.x,Y=b.y-a.y,l=Math.hypot(X,Y)||1,o=calm?0:Math.sin(t*.07)*.09*T;x.quadraticCurveTo((a.x+b.x)/2-Y/l*o*2,(a.y+b.y)/2+X/l*o*2,a.x,a.y)};
     J();x.lineWidth=w+.1;x.strokeStyle='#25104a';x.stroke();x.lineWidth=w;x.strokeStyle=c;x.stroke();x.lineWidth=w*.28;x.strokeStyle='#ffffff90';x.stroke();
     x.fillStyle=c;x.beginPath();x.arc(b.x,b.y,.2+T*.06,0,TAU);x.fill();x.beginPath();x.arc(a.x,a.y,.15,0,TAU);x.fill();
-    const hx=Math.max(.8,Math.min(GW-.8,b.x)),dn=b.y<1.6;if(cur.s.length)text(bad?'섞임!':cur.s.length+'개'+(step(cur.s.length)[1]?' '+step(cur.s.length)[2]:''),hx,dn?b.y+1.1:b.y-1,.72+step(cur.s.length)[1]*.12,bad?'#ff8080':step(cur.s.length)[1]?'#ffd23c':'#fff');
+    const hx=Math.max(.8,Math.min(GW-.8,b.x)),dn=b.y<1.6;if(cur.s.length)text(bad?prick()?'앗, 가시!':'섞임!':cur.s.length+'개'+(step(cur.s.length)[1]?' '+step(cur.s.length)[2]:''),hx,dn?b.y+1.1:b.y-1,.72+step(cur.s.length)[1]*.12,bad?'#ff8080':step(cur.s.length)[1]?'#ffd23c':'#fff');
     if(lack)text('고무줄이 모자라요',hx,dn?b.y+1.75:b.y-1.65,.44,'#ffb45e');else if(T>.88)text('끊어질라!',hx+(calm?0:Math.sin(t*.08)*.05),dn?b.y+1.75:b.y-1.65,.5,'#ffd23c');
   }
   for(const f of fx.slice()){
@@ -200,12 +205,12 @@ function finish(clear){
   over=true;run=false;path=null;document.body.classList.remove('low');me={n:gone,t:clear?+(TIME-left).toFixed(1):TIME};if(!clear)left=0;
   const nu=gone>0&&better(me,best);if(nu){best=me;save('rec',JSON.stringify(best))}
   (clear?[0,4,7,12,16,19]:[7,4,0]).forEach((n,i)=>beep(523*2**(n/12),.3,523*2**(n/12),'triangle',i*.09));
-  if(clear){fx.push({t:0,d:1.5,type:'txt',x:GW/2,y:GH*.45,s:'싹 비웠다!',z:1.3,c:'#ffd23c'});if(!calm)for(let i=0;i<110;i++)fx.push({t:-Math.random()*.5,d:1.3,type:'bit',x:Math.random()*GW,y:-.3,vx:Math.random()*2-1,vy:Math.random()*4,c:pick(COL),z:.1+Math.random()*.15})}
+  if(clear){fx.push({t:0,d:1.5,type:'txt',x:GW/2,y:GH*.45,s:'싹 비웠다!',z:1.3,c:'#ffd23c'});if(!calm)for(let i=0;i<110;i++)fx.push({t:-Math.random()*.5,d:1.3,type:'bit',x:Math.random()*GW,y:-.3,vx:Math.random()*2-1,vy:Math.random()*4,c:pick(COL.slice(0,4)),z:.1+Math.random()*.15})}
   $('rank').textContent=clear?'300개 모두 터뜨리기 성공!':gone>=TOTAL*.8?'정말 아까워요!':gone>=TOTAL/2?'절반을 넘겼어요':'고무줄과 친해지는 중';
   $('final').textContent=clear?me.t.toFixed(1)+'초':gone+'개';$('stat').textContent=`${clear?'':`${TOTAL-gone}개 남았어요. `}한 방에 최대 ${most}개. ${nu?'최고 기록이에요!':best?'최고 기록 '+rec(best):''}`;$('copy').textContent='결과 복사해서 자랑하기';plays++;$('again').textContent=adTurn(plays)?'광고 보고 다시 하기':'다시 하기';
   setTimeout(()=>{if(over)$('end').hidden=false},clear?1500:700);say(clear?'한 개도 안 남았어요!':'시간 끝! 수고했어요');
 }
-function start(){it=[];fx=[];path=null;gone=most=pops=demo=0;tank=TANK;lack=false;pool=shown=TOTAL;left=TIME;run=over=false;$('score').textContent=TOTAL;$('end').hidden=true;settle();findHint();say('60초 안에 300개를 다 없애세요!')}
+function start(){it=[];fx=[];path=null;gone=most=pops=demo=0;tank=TANK;lack=met=false;pool=shown=TOTAL;left=TIME;run=over=false;$('score').textContent=TOTAL;$('end').hidden=true;settle();findHint();say('60초 안에 300개를 다 없애세요!')}
 function size(){const w=cv.clientWidth;DPR=Math.min(2.5,devicePixelRatio||1);S=w/GW;cv.width=w*DPR;cv.height=w*GH/GW*DPR}
 const ro=new ResizeObserver(size);ro.observe(cv);
 $('new').onclick=start;
