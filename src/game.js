@@ -1,5 +1,6 @@
 import{load,save,onBack,close,boot}from'./platform.js';
 import{adTurn,showAd,preloadAd}from'./ads.js';
+import{canRank,openRank,sendRank}from'./rank.js';
 
 const $=i=>document.getElementById(i),R=n=>Math.floor(Math.random()*n),pick=a=>a[R(a.length)],TAU=Math.PI*2;
 const W=9,H=12,GW=W+.5,GH=H*.925+.275,TIME=60,STAR=9,SPIKE=8,SAFE=50,SPIKES=3,MAX=26,TOTAL=300,SLACK=.3,TIGHT=.42; // TIGHT: 줄이 떨리기 시작하는 지점
@@ -18,6 +19,29 @@ let calm=matchMedia('(prefers-reduced-motion:reduce)').matches,mute=false;
 let paused=false,plays=0;
 const px=(r,c)=>.5+c+(r%2?.5:0)+.0,py=r=>.6+r*.925,say=t=>$('msg').textContent=t;
 function beep(f,d=.12,to=f,type='triangle',at=0,v=.07){if(mute||quiet)return;try{ac=ac||new(window.AudioContext||webkitAudioContext)();ac.resume();const t=ac.currentTime+at,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+// ---- 음악: 직접 만든 16마디 반복곡. 효과음과 같은 라장조, 가장 높은 음도 라(440Hz)라서 귀가 편하다
+const CH={D:[38,57,62,66],B:[35,59,62,66],G:[43,59,62,67],A:[33,57,61,64],F:[42,57,61,66]};
+const SONG=[['D','62..66..69.66..64..62.'],['B','59..62..66.64...62...'],['G','62..64..67.66.64.62.59.'],['A','64..64..61.57...61..64.'],['D','62..66..69.66..64..62.'],['B','59..62..66.64...62...'],['G','62..64..67.66.64.62.64.'],['A','61..64..61.62.......'],['G','67.67...66.64...62...'],['A','64.64...66.64...61...'],['F','66..66..64.61..57....'],['B','59...62.64.66...64...'],['G','62..59..62.64...66...'],['A','64..61..64.66...64...'],['D','66..62..57.62.......'],['D','62...57.62...........']].map(([c,m])=>{const N=Array(16).fill(0);let i=0,p=0;while(i<m.length&&p<16){if(m[i]==='.'){p++;i++}else{N[p++]=+m.slice(i,i+2);i+=2}}return{c:CH[c],N}});
+const hz=m=>440*2**((m-69)/12);
+let bgm=true,band0=null,nextAt=0,beatN=0,hiss=null;
+function voice(A,out,t,f,d,v,type='sine',to=f){const o=A.createOscillator(),g=A.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+d*.6);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.02)}
+function puff(A,out,t,f,d,v){if(!hiss||hiss.sampleRate!==A.sampleRate){hiss=A.createBuffer(1,A.sampleRate*.2,A.sampleRate);const b=hiss.getChannelData(0);for(let i=0;i<b.length;i++)b[i]=Math.random()*2-1}const s=A.createBufferSource(),q=A.createBiquadFilter(),g=A.createGain();s.buffer=hiss;q.type='bandpass';q.frequency.value=f;q.Q.value=.9;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(q).connect(g).connect(out);s.start(t);s.stop(t+d)}
+// 한 박의 1/4씩 연주한다. full: 게임 중에는 북과 베이스가 모두 나온다
+function step16(A,out,t,n,full){
+  const bar=SONG[(n>>4)%16],i=n%16,[b,...c]=bar.c,m=bar.N[i];
+  const w={0:0,3:0,6:7,8:0,11:12,14:7}[i];if(w!==undefined&&(full||i%8===0)){voice(A,out,t,hz(b+12+w),.26,.16,'triangle');voice(A,out,t,hz(b+w),.3,.11)}
+  if(i%4===2)c.forEach(k=>voice(A,out,t,hz(k),.13,full?.045:.03,'triangle'));
+  if(m){voice(A,out,t,hz(m),.34,.17);voice(A,out,t,hz(m)*2,.09,.035);voice(A,out,t,hz(m-12),.2,.06,'triangle')}
+  if(full){if(i%4===0)voice(A,out,t,135,.17,.22,'sine',52);if(i===4||i===12)puff(A,out,t,1100,.11,.16);if(i%2===0)puff(A,out,t,2200,.035,i%4===2?.05:.025)}
+}
+function hall(A){const g=A.createGain(),q=A.createBiquadFilter();q.type='lowpass';q.frequency.value=2400;g.gain.value=.8;g.connect(q).connect(A.destination);return g}
+function play(){
+  if(!bgm||mute||document.hidden||!ac||quiet||ac.state!=='running'){if(band0)band0.gain.setTargetAtTime(0,ac.currentTime,.03);nextAt=0;return}
+  if(!band0)band0=hall(ac);const now=ac.currentTime,full=run&&!over;band0.gain.setTargetAtTime(over?.35:.8,now,.08);if(!nextAt||nextAt<now)nextAt=now+.06;
+  while(nextAt<now+.3){step16(ac,band0,nextAt,beatN++,full);nextAt+=60/(full&&left<10?140:118)/4} // 마지막 10초에는 빨라진다
+}
+setInterval(play,90);
+for(const n of['pointerup','keydown'])addEventListener(n,()=>{if(mute||quiet||!bgm)return;try{ac=ac||new(window.AudioContext||webkitAudioContext)();if(ac.state!=='running')ac.resume();play()}catch(e){}});
 const SC=[0,2,4,7,9],note=i=>294*2**((SC[i%5]+12*Math.min(3,Math.floor(i/5)))/12);
 // ---- 판: 새 젤리는 아래 이웃과 같은 색이 되기 쉬워 덩어리가 생긴다
 const near=(r,c)=>it.find(p=>p.r===r&&p.c===c);
@@ -127,20 +151,21 @@ function text(s,X,Y,z,c,V=GW){z*=V/7.5;x.font=`${z}px Jua,sans-serif`;const m=x.
 const eo=t=>1-(1-t)**3;
 // 메인 화면 시범: 단계(펑, 콰광, 싹쓸이)마다 실제 규칙과 같은 수만큼 터지는 판을 만들어 되풀이한다
 // [가로 칸, 세로 줄, {줄: [빨간 젤리 첫 칸, 끝 칸]}]
-const HOME=[[7,5,{1:[2,3],2:[2,4]}],[7,5,{1:[2,3],2:[2,4],3:[1,3]}],[9,7,{2:[3,5],3:[2,5],4:[2,6]}]].map(([C,N,red])=>{
+const HOME=[[7,5,{1:[2,3],2:[2,4]}],[7,5,{1:[2,3],2:[2,4],3:[1,3]}],[9,7,{2:[3,5],3:[2,5],4:[2,6]}],[7,5,{1:[2,3],2:[2,4]},[1,4]]].map(([C,N,red,th])=>{
   const V=C+.5,top=(V*.72-(N-1)*.925)/2-.6,all=[];
-  for(let r=0;r<N;r++)for(let c=0;c<C;c++){const m=red[r],on=m&&c>=m[0]&&c<=m[1];all.push({X:px(r,c),Y:py(r)+top,k:on?0:1+(c+r*2)%3,b:all.length*.7,w:0,q:0,on})}
-  const s=all.filter(p=>p.on),n=s.length,cx=s.reduce((a,p)=>a+p.X,0)/n,cy=s.reduce((a,p)=>a+p.Y,0)/n,sp=step(n),d=p=>Math.min(...s.map(q=>Math.hypot(q.X-p.X,q.Y-p.Y)))+Math.hypot(p.X-cx,p.Y-cy)*.12;
+  for(let r=0;r<N;r++)for(let c=0;c<C;c++){const m=red[r],on=m&&c>=m[0]&&c<=m[1];all.push({X:px(r,c),Y:py(r)+top,k:on?0:th&&th[0]===r&&th[1]===c?SPIKE:1+(c+r*2)%3,b:all.length*.7,w:0,q:0,on})}
+  const s=all.filter(p=>p.on),n=s.length,cx=s.reduce((a,p)=>a+p.X,0)/n,cy=s.reduce((a,p)=>a+p.Y,0)/n,sp=step(n),d=p=>Math.min(...s.map(q=>Math.hypot(q.X-p.X,q.Y-p.Y)))+Math.hypot(p.X-cx,p.Y-cy)*.12-(p.k===SPIKE?.7:0);
   const ex=all.filter(p=>!p.on).sort((a,b)=>d(a)-d(b)).slice(0,n*sp[1]),out=s.concat(ex);out.forEach((p,i)=>{p.out=true;p.i=i});
   const h=hull(s.map(p=>({x:p.X,y:p.Y}))).map(q=>{const X=q.x-cx,Y=q.y-cy,l=Math.hypot(X,Y)||1;return{x:q.x+X/l*.68,y:q.y+Y/l*.68}}),Q=resample(h.concat(h[0]),.25).slice(0,-1),m=Q.length;
   const P=Q.map((_,i)=>{let X=0,Y=0;for(let j=-2;j<=2;j++){const q=Q[(i+j+m)%m];X+=q.x/5;Y+=q.y/5}return{x:X,y:Y}});
-  return{V,cx,cy,all:all.filter(p=>!p.on).concat(s),out,P,n,sp};
+  return{th,V,cx,cy,all:all.filter(p=>!p.on).concat(s),out,P,n,sp};
 });
 let lv=0,homeAt=0,rung=true;
-function example(i){lv=i;homeAt=performance.now();rung=false;const L=HOME[i];document.querySelectorAll('.ex').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));hc.setAttribute('aria-label',`${L.sp[2]} 예시: 같은 색 ${L.n}개를 묶으면 주변까지 ${L.out.length}개가 터집니다`);beep(note(i*2),.1)}
+const TIPS=['같은 색을 빙 둘러 묶고 손을 떼면 팡! 5개부터는 주변도 터져요.','8개부터는 더 크게 터지고, 쓴 고무줄을 모두 돌려받아요.','12개부터는 싹쓸이! 고무줄이 가득 차요.','가시를 두르면 고무줄이 끊어져요. 옆에서 5개를 터뜨려 날리세요!'];
+function example(i){$('tip').textContent=TIPS[i];lv=i;homeAt=performance.now();rung=false;const L=HOME[i];document.querySelectorAll('.ex').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));hc.setAttribute('aria-label',`${L.sp[2]} 예시: 같은 색 ${L.n}개를 묶으면 주변까지 ${L.out.length}개가 터집니다`);beep(note(i*2),.1)}
 function drawHome(t){
   const w=hc.clientWidth;if(!w)return;const D=Math.min(2.5,devicePixelRatio||1),W2=Math.round(w*D),H2=Math.round(w*5.4/7.5*D);if(hc.width!==W2){hc.width=W2;hc.height=H2}
-  const L=HOME[lv],{V,cx,cy}=L,k=L.sp[1],s2=`${L.n}개 묶어 ${L.out.length}개!`;
+  const L=HOME[lv],{V,cx,cy}=L,k=L.sp[1],s2=L.th?'가시도 날아가요!':`${L.n}개 묶어 ${L.out.length}개!`;
   x=hx2;x.setTransform(W2/V,0,0,W2/V,0,0);x.clearRect(0,0,V+1,V);const u=calm?1.1:Math.max(0,t-homeAt)/1000%4.4,g=u<1.35?0:Math.min(1,((u-1.35)/.22)**2),gone=u>1.57&&u<2.7;
   if(!rung&&u>1.57&&!calm){rung=true;for(let i=0;i<4+k*2;i++)beep(note(i+k*3),.16,note(i+k*3),'triangle',i*.03);beep(120-k*18,.2+k*.18,38,'sine',0,.13+k*.05)}
   const label=(s,Y,z,c)=>{x.save();x.setTransform(W2/7.5,0,0,W2/7.5,0,0);text(s,cx*7.5/V,Y,z,c,7.5);x.restore()};
@@ -237,16 +262,20 @@ function frame(t){
 let hint=null;
 function findHint(){hint=null;let m=1;for(let r=1;r<H-1;r++)for(let c=1;c<W-1;c++)for(const[a,b]of[[.75,.75],[1.05,.7],[1.05,1.05],[1.5,.7],[1.5,1.1]])for(const o of[0,.5]){const X=px(r,c)+o,Y=py(r);if(X-a<.1||X+a>GW-.1)continue;const s=it.filter(p=>((px(p.r,p.c)-X)/a)**2+((py(p.r)-Y)/b)**2<1);if(s.length>m&&s.every(p=>p.k===s[0].k)){m=s.length;hint={x:X,y:Y,a,b}}}}
 const rec=b=>b.n>=TOTAL?`${b.t.toFixed(1)}초`:`${b.n}개`,better=(a,b)=>!b||a.n>b.n||a.n===b.n&&a.t<b.t;let me=null;
+// 랭킹 점수: 없앤 개수. 300개를 다 없애면 남은 시간을 더해, 빨리 끝낼수록 높다
+const points=b=>b.n>=TOTAL?(TOTAL+TIME-b.t).toFixed(1):String(b.n);
+const rankUp=sendRank;
 function finish(clear){
   over=true;run=false;path=null;document.body.classList.remove('low');me={n:gone,t:clear?+(TIME-left).toFixed(1):TIME};if(!clear)left=0;
   const nu=gone>0&&better(me,best);if(nu){best=me;save('rec',JSON.stringify(best))}
+  if(best)rankUp(points(best));
   (clear?[0,4,7,12,16,19]:[7,4,0]).forEach((n,i)=>beep(523*2**(n/12),.3,523*2**(n/12),'triangle',i*.09));
   if(clear){fx.push({t:0,d:1.5,type:'txt',x:GW/2,y:GH*.45,s:'싹 비웠다!',z:1.3,c:'#ffd23c'});if(!calm)for(let i=0;i<110;i++)fx.push({t:-Math.random()*.5,d:1.3,type:'bit',x:Math.random()*GW,y:-.3,vx:Math.random()*2-1,vy:Math.random()*4,c:pick(COL.slice(0,4)),z:.1+Math.random()*.15})}
   $('rank').textContent=clear?'300개 모두 터뜨리기 성공!':gone>=TOTAL*.8?'정말 아까워요!':gone>=TOTAL/2?'절반을 넘겼어요':'고무줄과 친해지는 중';
-  $('final').textContent=clear?me.t.toFixed(1)+'초':gone+'개';$('stat').textContent=`${clear?'':`${TOTAL-gone}개 남았어요. `}한 방에 최대 ${most}개. ${nu?'최고 기록이에요!':best?'최고 기록 '+rec(best):''}`;$('copy').textContent='결과 복사해서 자랑하기';plays++;$('again').textContent=adTurn(plays)?'광고 보고 다시 하기':'다시 하기';
+  $('final').textContent=clear?me.t.toFixed(1)+'초':gone+'개';$('stat').textContent=`${clear?`${points(me)}점 (300 + 남은 ${(TIME-me.t).toFixed(1)}초). `:`${TOTAL-gone}개 남았어요. `}한 방에 최대 ${most}개. ${nu?'최고 기록이에요!':best?'최고 기록 '+rec(best):''}`;$('copy').textContent='결과 복사해서 자랑하기';plays++;$('again').textContent=adTurn(plays)?'광고 보고 다시 하기':'다시 하기';
   setTimeout(()=>{if(over)$('end').hidden=false},clear?1500:700);say(clear?'한 개도 안 남았어요!':'시간 끝! 수고했어요');
 }
-function start(){it=[];fx=[];path=null;gone=most=pops=demo=0;tank=TANK;lack=met=false;pool=shown=TOTAL;left=TIME;run=over=false;$('score').textContent=TOTAL;$('end').hidden=true;settle();findHint();say('60초 안에 300개를 다 없애세요!')}
+function start(){beatN=0;it=[];fx=[];path=null;gone=most=pops=demo=0;tank=TANK;lack=met=false;pool=shown=TOTAL;left=TIME;run=over=false;$('score').textContent=TOTAL;$('end').hidden=true;settle();findHint();say('60초 안에 300개를 다 없애세요!')}
 function size(){const w=cv.clientWidth;DPR=Math.min(2.5,devicePixelRatio||1);S=w/GW;cv.width=w*DPR;cv.height=w*GH/GW*DPR}
 const ro=new ResizeObserver(size);ro.observe(cv);
 $('new').onclick=start;
@@ -257,8 +286,8 @@ document.querySelectorAll('.ex').forEach((b,i)=>b.onclick=()=>example(i));
 $('ask').onclick=()=>{$('how').hidden=false;$('got').focus();example(0)};$('got').onclick=()=>{$('how').hidden=true;$('ask').focus()};
 $('play').onclick=()=>{ptr=null;$('home').hidden=true;start();beep(520,.1);beep(780,.18,780,'triangle',.1)};
 $('copy').onclick=async()=>{const s=me.n>=TOTAL?`고무줄 팡 젤리 300개를 ${me.t.toFixed(1)}초 만에 다 터뜨렸어! 너는?`:`고무줄 팡 60초에 젤리 ${me.n}개 터뜨렸어! 너는?`;try{await navigator.clipboard.writeText(s);$('copy').textContent='복사했어요. 붙여넣기 하세요'}catch(e){$('copy').textContent=s}};
-function opts(){document.body.classList.toggle('calm',calm);document.querySelectorAll('.snd').forEach(b=>b.textContent=mute?'소리 켜기':'소리 끄기');$('mov').textContent=calm?'움직임 켜기':'움직임 끄기'}
-document.querySelectorAll('.snd').forEach(b=>b.onclick=()=>{mute=!mute;save('mute',mute?1:0);opts();beep(660)});$('mov').onclick=()=>{calm=!calm;save('move',calm?'off':'on');opts()};
+function opts(){document.body.classList.toggle('calm',calm);document.querySelectorAll('.snd').forEach(b=>b.textContent=mute?'소리 켜기':'소리 끄기');$('bgm').textContent=bgm?'음악 끄기':'음악 켜기';$('mov').textContent=calm?'움직임 켜기':'움직임 끄기'}
+document.querySelectorAll('.snd').forEach(b=>b.onclick=()=>{mute=!mute;save('mute',mute?1:0);opts();beep(660)});$('bgm').onclick=()=>{bgm=!bgm;save('bgm',bgm?'on':'off');opts();play()};$('mov').onclick=()=>{calm=!calm;save('move',calm?'off':'on');opts()};
 // ---- 앱 상태: 화면을 벗어나면 소리를 끄고, 돌아오면 다시 켠다
 let quiet=false;function hush(v){quiet=v;if(ac)(v?ac.suspend():ac.resume()).catch?.(()=>{})}
 document.addEventListener('visibilitychange',()=>{path=null;want=false;hush(document.hidden)});
@@ -268,5 +297,6 @@ function ask(v){paused=v;path=null;want=false;hush(v);$('exit').hidden=!v;if(v)$
 $('stay').onclick=()=>ask(false);$('leave').onclick=()=>close();
 onBack(()=>ask($('exit').hidden));
 size();opts();home();requestAnimationFrame(frame);
-Promise.all(['rec','mute','move'].map(load)).then(([a,b,c])=>{try{if(a)best=JSON.parse(a)}catch(e){}if(b!=null)mute=b==='1';if(c!=null)calm=c==='off';opts();if(atHome())home()});
+Promise.all(['rec','mute','move','bgm'].map(load)).then(([a,b,c,d])=>{if(d!=null)bgm=d!=='off';try{if(a)best=JSON.parse(a)}catch(e){}if(b!=null)mute=b==='1';if(c!=null)calm=c==='off';opts();if(atHome())home()});
 boot();preloadAd();
+canRank().then(ok=>document.querySelectorAll('.rank').forEach(b=>{b.hidden=!ok;b.onclick=async()=>{if(!await openRank()){b.textContent='아직 못 열어요';setTimeout(()=>b.textContent='랭킹',2000)}}}));
