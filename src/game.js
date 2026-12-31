@@ -5,7 +5,7 @@ const $=i=>document.getElementById(i),R=n=>Math.floor(Math.random()*n),pick=a=>a
 const W=9,H=12,GW=W+.5,GH=H*.925+.275,TIME=60,STAR=9,MAX=26,TOTAL=300,SLACK=.3,TIGHT=.42; // TIGHT: 줄이 떨리기 시작하는 지점
 const STEP=[[12,3,'싹쓸이!'],[8,2,'콰광!'],[5,1,'펑!']]; // [묶은 개수, 덤 배수, 이름]
 const step=n=>STEP.find(a=>n>=a[0])||[0,0,''];
-const BAND=.32,TANK=40,FILL=.8,LEAST=10; // 고무줄 총량, 초당 회복량, 바닥나도 언제나 쓸 수 있는 길이(칸)
+const BAND=.32,TANK=40,FILL=.8,LEAST=9,HELP=3; // 고무줄 총량, 초당 회복량, 바닥나도 언제나 쓸 수 있는 길이(칸)
 const back=n=>n>=8?1:n>=5?.6:n===4?.3:n===3?.2:n===2?.1:0; // 묶은 개수별로 돌려받는 비율 (12개부터는 가득 채움)
 // MAX: 고무줄 한계 길이(칸)
 const COL=['#ff5147','#36a4ff','#ffc928','#3ecf6e','#c77dff'],DARK=['#a81f1f','#1257a6','#b07400','#127a3a','#7130b0'];
@@ -71,14 +71,12 @@ cv.onpointermove=e=>{
 cv.onpointerup=cv.onpointercancel=()=>{want=false;if(!path)return;cur=grab(path);cur.ex=extra(cur);if(cur.bad.length)return snap('다른 색이 섞여서 튕겨 나갔어요!');if(!cur.s.length){path=null;return}pop()};
 function kick(e,c){e.classList.remove(c);void e.offsetWidth;e.classList.add(c)}
 function snap(t){tank=Math.max(0,tank-len*.5);cur.bad.forEach(p=>p.w=1);if(!calm&&vis.length>3){const T=len/MAX,m=vis.length>>1;fx.push({t:0,d:.75,type:'rope',P:vis.map((q,i)=>{const a=vis[Math.max(0,i-1)],b=vis[Math.min(vis.length-1,i+1)],e=(i<m?1:-1)*(1-Math.abs(i-m)/m);return{x:q.x,y:q.y,vx:(a.x-b.x)*e*(14+T*22)+(Math.random()-.5)*3,vy:(a.y-b.y)*e*(14+T*22)-2-Math.random()*3}}),m})}path=null;shake=.25;say(t);twang(95,.12,.35)}
-// 역전: 고무줄이 바닥에 가까울 때 5개 이상 묶으면 가득 찬다
-const crisis=()=>tank<TANK*.25;
 function pop(){
   const T=Math.min(1,len/MAX),ex=cur.ex||[],s=cur.s,n=s.length,sp=step(n),k=cur.k===STAR?0:cur.k,mx=s.reduce((a,p)=>a+p.x,0)/n,my=s.reduce((a,p)=>a+p.y,0)/n;let H0=n>2?hull(s.map(p=>({x:p.x,y:p.y}))):s.map(p=>({x:p.x,y:p.y}));if(H0.length<1)H0=[{x:mx,y:my}];
-  const all=n+ex.length;pops++;gone+=all;const turn=crisis()&&n>=5;if(sp[1]>2||turn)tank=TANK;else tank=Math.max(0,tank-len*(1-back(n)));if(n>1)kick(document.querySelector('.band'),'gain');most=Math.max(most,all);it=it.filter(p=>!s.includes(p)&&!ex.includes(p));const rest=TOTAL-gone;fx.push({t:0,d:calm?.05:BAND,type:'band',P:vis.length>3?vis:path,H:H0,s,x:mx,y:my,k,n,T,ex,sp,all});path=null;
+  const all=n+ex.length;pops++;gone+=all;if(sp[1]>2)tank=TANK;else tank=Math.max(0,tank-len*(1-back(n)))+(n>=5&&tank<TANK*.25?HELP:0); // HELP: 바닥일 때 5개 이상 묶으면 살짝 얹어 준다
+  if(n>1)kick(document.querySelector('.band'),'gain');most=Math.max(most,all);it=it.filter(p=>!s.includes(p)&&!ex.includes(p));const rest=TOTAL-gone;fx.push({t:0,d:calm?.05:BAND,type:'band',P:vis.length>3?vis:path,H:H0,s,x:mx,y:my,k,n,T,ex,sp,all});path=null;
   twang(150+T*170,.07+T*.05);if(!rest)return finish(true);
-  if(turn){fx.push({t:-.45,d:1.2,type:'txt',x:GW/2,y:my<GH/2?GH*.8:GH*.2,s:'역전!',s2:'고무줄 가득!',z:1.3,c:'#ff9ac6'});[0,4,7,12].forEach((k,i)=>beep(523*2**(k/12),.2,523*2**(k/12),'triangle',.4+i*.07))}
-  say(rest<=15?`${rest}개만 더!`:turn?'역전! 고무줄이 가득 찼어요':sp[1]?sp[1]>2?'싹쓸이! 고무줄이 가득 찼어요':sp[1]>1?`${all}개 콰광! 고무줄을 돌려받았어요`:`${n}개 묶어서 ${all}개가 터졌어요!`:crisis()?'위기! 5개를 묶으면 고무줄이 가득 차요':n===4?'하나만 더 묶었으면 폭발!':'5개부터는 주변까지 터져요');
+  say(rest<=15?`${rest}개만 더!`:sp[1]?sp[1]>2?'싹쓸이! 고무줄이 가득 찼어요':sp[1]>1?`${all}개 콰광! 고무줄을 돌려받았어요`:`${n}개 묶어서 ${all}개가 터졌어요!`:n===4?'하나만 더 묶었으면 폭발!':tank<LEAST?'고무줄이 얼마 없어요. 크게 묶으면 돌려받아요!':'5개부터는 주변까지 터져요');
 }
 // 남은 젤리가 모두 다른 색이면 같은 색으로 바꿔, 마지막 한 번에 묶을 수 있게 한다
 function reroll(){
@@ -152,7 +150,7 @@ function frame(t){
   if(atHome()){last=t;drawHome(t);requestAnimationFrame(frame);return}
   const dt=Math.min(.05,(t-last)/1000||0);last=t;
   if(run&&!over&&!paused&&!document.hidden){left-=dt;if(!path)tank=Math.min(TANK,tank+dt*FILL);if(left<=0)finish(false)}
-  const rest=Math.max(0,tank-(path?len:0));$('tank').style.transform=`scaleX(${rest/TANK})`;document.querySelector('.band').classList.toggle('lack',rest<TANK*.25);document.querySelector('.band').classList.toggle('help',crisis());$('sec').textContent=Math.max(0,left).toFixed(1);
+  const rest=Math.max(0,tank-(path?len:0));$('tank').style.transform=`scaleX(${rest/TANK})`;document.querySelector('.band').classList.toggle('lack',rest<TANK*.25);$('sec').textContent=Math.max(0,left).toFixed(1);
   $('time').style.transform=`scaleX(${Math.max(0,left/TIME)})`;document.body.classList.toggle('low',run&&left<8);
   const goal=TOTAL-gone;if(shown!==goal){shown+=Math.sign(goal-shown)*Math.ceil(Math.abs(goal-shown)/6);$('score').textContent=shown}
   x.setTransform(S*DPR,0,0,S*DPR,0,0);x.clearRect(0,0,GW+1,GH+1);
