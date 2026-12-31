@@ -150,10 +150,46 @@ function drawHome(t){
   else if(u<2.7){const v=Math.min(1,(u-1.57)/.73);x.globalAlpha=1-v;x.lineWidth=.3*(1-v)+.02;x.strokeStyle='#fff';x.beginPath();x.arc(cx,cy,.5+eo(v)*(1.4+k*.8),0,TAU);x.stroke();for(const p of L.out)for(let i=0;i<3;i++){const a=p.i*2.4+i/3*TAU,X=p.on?cx:p.X,Y=p.on?cy:p.Y,o=eo(v)*(p.on?2.4:1);x.fillStyle=i?COL[p.k]:'#fff';x.beginPath();x.arc(X+Math.cos(a)*o,Y+Math.sin(a)*o*.8+v*v,.15*(1-v*.5),0,TAU);x.fill()}x.globalAlpha=1;const z=[0,1.1,1.4,1.7][k]*Math.min(1,.5+v*3);label(L.sp[2],2.3,z,'#ffd23c');label(s2,2.8+z*.5,.6,'#fff')}
   x=gx;
 }
+// ---- 타이틀: 고무줄이 "고무줄"을 감아 조이다가 튕기면 "팡!"이 터진다
+const lc=$('logo'),lx=lc.getContext('2d'),LOOP=4.6,BANG=1.6;
+let L0=0,lit=false,bits=[],lp=null;
+// [가운데에서 가로, 세로, 색, 크기]
+const PALS=[[-2.85,-3.75,0,2.1],[2.75,-3.95,1,1.8],[.1,-4.35,2,1.4],[-3.2,.5,3,1.9],[3.2,.3,2,2],[-2.6,3.35,1,2.2],[2.7,3.4,0,2.3],[.1,3.95,3,1.6]].map(([X,Y,k,z],i)=>({X,Y,k,z,b:i*.7,w:0,q:0,v:0,y:0,pop:0}));
+function word(t,X,Y,z,a,c,sx=1,sy=1){x.save();x.translate(X,Y);x.rotate(a);x.scale(sx,sy);x.font=`${z}px Jua,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.strokeStyle='#25104a';x.lineWidth=z*.2;x.strokeText(t,0,z*.07);x.strokeText(t,0,0);x.fillStyle=c;x.fillText(t,0,0);x.restore()}
+function spray(X,Y,n,v,c){for(let i=0;i<n;i++){const a=Math.random()*TAU,w=v*(.4+Math.random());bits.push({x:X,y:Y,vx:Math.cos(a)*w,vy:Math.sin(a)*w-3,c:c||pick(COL.slice(0,4)),z:.09+Math.random()*.15,t:0})}}
+let lt=0,geo={u:50,cx:0,cy:0,s:1};
+function drawLogo(t){
+  const w=lc.clientWidth,h=lc.clientHeight;if(!w)return;const dt=Math.min(.05,(t-lt)/1000||0);lt=t;const D=Math.min(2.5,devicePixelRatio||1),W2=Math.round(w*D),H2=Math.round(h*D);if(lc.width!==W2||lc.height!==H2){lc.width=W2;lc.height=H2}
+  const a=$('stage').getBoundingClientRect(),u=Math.min(w/7.6,a.height/9.6),cx=w/2/u,cy=(a.top+a.height/2)/u,s=Math.min(1.7,Math.max(1,w/u/8.6));geo={u,cx,cy,s};
+  x=lx;x.setTransform(u*D,0,0,u*D,0,0);x.clearRect(0,0,w/u+1,h/u+1);const T=calm?3:Math.max(0,t-L0)/1000%LOOP,e=T-BANG;
+  // 배경 햇살
+  x.fillStyle='#b39bff';const ry=cy+1.1,R=Math.hypot(w,h)/u;for(let i=0;i<12;i++){const q=i/12*TAU+(calm?0:t*.00006);x.beginPath();x.moveTo(cx,ry);x.lineTo(cx+Math.cos(q)*R,ry+Math.sin(q)*R);x.lineTo(cx+Math.cos(q+TAU/24)*R,ry+Math.sin(q+TAU/24)*R);x.fill()}
+  if(e<0)lit=false;else if(!lit&&!calm){lit=true;if(e<.3){spray(cx,cy+1.2,46,9);PALS.forEach((p,i)=>{p.v=-5-i%3*1.6})}}
+  ptr=lp;
+  for(const p of PALS){p.v+=dt*26;p.y+=p.v*dt;if(p.y>0){if(p.v>2)p.q=Math.min(.7,p.v*.09);p.y=0;p.v=p.v>4?-p.v*.35:0}p.q=Math.max(0,p.q-dt*3);p.w=Math.max(0,p.w-dt*2);
+    if(p.pop>0){p.pop-=dt;if(p.pop>0)continue;p.q=.7}
+    const o=calm?0:Math.sin(t*.0018+p.b*2)*.07;jelly(p,cx+p.X*s,cy+p.Y+p.y+o,p.z,e<0&&e>-.55&&!calm?3:e>=0&&e<1.3?1:0)}
+  // "고무줄" 세 글자: 조일 때 눌리고, 튕기면 통통 튄다
+  const g=e<0?Math.max(0,1+e/.3)**2:0,by=cy-1.75;
+  ['고','무','줄'].forEach((c,i)=>{const d=i-1,k=e>0?Math.exp(-e*4.5)*Math.cos(e*17-i*.9):0,j=e<0&&T>.95?Math.sin(t*.07+i*2)*.035*Math.min(1,(T-.95)*2):0;word(c,cx+d*1.86*(1-g*.16)+j,by+Math.abs(d)*.1-k*.42,2.05,d*.07,'#fff',1-g*.1+k*.1,1+g*.1-k*.12)});
+  // 고무줄
+  if(e<0||calm){const n=calm?1:Math.min(1,T/.85),P=[],m=72,z=1-g*.13;for(let i=0;i<=m*n;i++){const q=-Math.PI*.62+i/m*TAU,c=Math.cos(q),v=Math.sin(q),wob=calm?0:Math.sin(i*.9+t*.03)*.05*(T>.85?1.6:.6);P.push({x:cx+Math.sign(c)*Math.abs(c)**.62*(3.05*z+wob),y:by+.05+Math.sign(v)*Math.abs(v)**.7*(1.4*z+wob)})}
+    if(P.length>2){trace(P,n>=1);x.lineCap=x.lineJoin='round';const b=.34-g*.1;for(const[W,c]of[[b+.16,'#25104a'],[b,'#ff4f9a'],[b*.28,'#ffffffa0']]){x.lineWidth=W;x.strokeStyle=c;x.stroke()}if(n<1){const q=P[P.length-1];x.fillStyle='#fff';x.beginPath();x.arc(q.x,q.y,.3,0,TAU);x.fill()}}}
+  else if(e<.7){const v=e/.7;x.globalAlpha=1-v;x.strokeStyle='#ff4f9a';x.lineWidth=.3*(1-v)+.03;x.beginPath();x.ellipse(cx,by,3.1+eo(v)*2.4,1.45+eo(v)*2.6,0,0,TAU);x.stroke();x.globalAlpha=1}
+  // "팡!"
+  const k=e>0?Math.exp(-e*5)*Math.cos(e*20):0,z=calm?1:e<0?1-g*.16:1+k*.38,by2=cy+1.35;
+  x.save();x.translate(cx,by2);x.rotate(-.05+(calm?0:Math.sin(t*.0009)*.03));x.scale(z,z);for(const[o,c]of[[.18,'#25104a'],[0,'#ff4f9a']]){x.beginPath();for(let i=0;i<28;i++){const q=i/28*TAU,l=(i%2?.8:1)+o*.55;x.lineTo(Math.cos(q)*3.05*l,Math.sin(q)*1.95*l)}x.closePath();x.lineJoin='round';x.lineWidth=.16;x.strokeStyle=x.fillStyle=c;x.stroke();x.fill()}x.restore();
+  word('팡!',cx+.12,by2,2.9,-.07,'#ffd23c',z,z);
+  for(const b of bits.slice()){b.t+=dt;b.vy+=dt*14;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.t>1){bits.splice(bits.indexOf(b),1);continue}x.globalAlpha=1-b.t**2;x.fillStyle=b.c;x.beginPath();x.arc(b.x,b.y,b.z,0,TAU);x.fill()}x.globalAlpha=1;x=gx;
+}
+// 타이틀의 젤리는 누르면 터지고, 글자를 누르면 다시 팡!
+const at=v=>{const q=lc.getBoundingClientRect();return{x:(v.clientX-q.left)/geo.u,y:(v.clientY-q.top)/geo.u}};
+lc.onpointermove=v=>{lp=at(v)};lc.onpointerleave=()=>{lp=null};
+lc.onpointerdown=v=>{const q=lp=at(v),p=PALS.find(p=>p.pop<=0&&Math.hypot(geo.cx+p.X*geo.s-q.x,geo.cy+p.Y+p.y-q.y)<p.z*.5);if(p){beep(note(PALS.indexOf(p)+3),.16);if(calm)return;p.pop=.9;spray(geo.cx+p.X*geo.s,geo.cy+p.Y,14,5,COL[p.k])}else if(Math.hypot(q.x-geo.cx,(q.y-geo.cy)*1.1)<3.6){L0=performance.now()-(BANG-.22)*1000;twang(210,.08);beep(120,.25,40,'sine',.2,.12)}};
 const atHome=()=>!$('home').hidden;
-function home(){start();path=null;$('home').hidden=false;$('hbest').textContent=best?'최고 기록 '+rec(best):'60초 안에 300개를 다 없애보세요'}
+function home(){start();path=ptr=null;L0=performance.now();$('home').hidden=false;$('hbest').textContent=best?'최고 기록 '+rec(best):'60초 안에 젤리 300개를 다 터뜨려요'}
 function frame(t){
-  if(atHome()){last=t;drawHome(t);requestAnimationFrame(frame);return}
+  if(atHome()){last=t;if($('how').hidden)drawLogo(t);else{ptr=null;drawHome(t)}requestAnimationFrame(frame);return}
   const dt=Math.min(.05,(t-last)/1000||0);last=t;
   if(run&&!over&&!paused&&!document.hidden){left-=dt;if(!path)tank=Math.min(TANK,tank+dt*FILL);if(left<=0)finish(false)}
   const rest=Math.max(0,tank-(path?len:0));$('tank').style.transform=`scaleX(${rest/TANK})`;document.querySelector('.band').classList.toggle('lack',rest<TANK*.25);$('sec').textContent=Math.max(0,left).toFixed(1);
@@ -218,8 +254,9 @@ $('new').onclick=start;
 $('again').onclick=async()=>{if(paused)return;if(adTurn(plays)){hush(true);paused=true;await showAd();paused=false;hush(false)}start()};
 $('back').onclick=$('quit').onclick=home;
 document.querySelectorAll('.ex').forEach((b,i)=>b.onclick=()=>example(i));
-$('play').onclick=()=>{$('home').hidden=true;start();beep(520,.1);beep(780,.18,780,'triangle',.1)};
-$('copy').onclick=async()=>{const s=me.n>=TOTAL?`고무줄 게임 젤리 300개를 ${me.t.toFixed(1)}초 만에 다 터뜨렸어! 너는?`:`고무줄 게임 60초에 젤리 ${me.n}개 터뜨렸어! 너는?`;try{await navigator.clipboard.writeText(s);$('copy').textContent='복사했어요. 붙여넣기 하세요'}catch(e){$('copy').textContent=s}};
+$('ask').onclick=()=>{$('how').hidden=false;$('got').focus();example(0)};$('got').onclick=()=>{$('how').hidden=true;$('ask').focus()};
+$('play').onclick=()=>{ptr=null;$('home').hidden=true;start();beep(520,.1);beep(780,.18,780,'triangle',.1)};
+$('copy').onclick=async()=>{const s=me.n>=TOTAL?`고무줄 팡 젤리 300개를 ${me.t.toFixed(1)}초 만에 다 터뜨렸어! 너는?`:`고무줄 팡 60초에 젤리 ${me.n}개 터뜨렸어! 너는?`;try{await navigator.clipboard.writeText(s);$('copy').textContent='복사했어요. 붙여넣기 하세요'}catch(e){$('copy').textContent=s}};
 function opts(){document.body.classList.toggle('calm',calm);document.querySelectorAll('.snd').forEach(b=>b.textContent=mute?'소리 켜기':'소리 끄기');$('mov').textContent=calm?'움직임 켜기':'움직임 끄기'}
 document.querySelectorAll('.snd').forEach(b=>b.onclick=()=>{mute=!mute;save('mute',mute?1:0);opts();beep(660)});$('mov').onclick=()=>{calm=!calm;save('move',calm?'off':'on');opts()};
 // ---- 앱 상태: 화면을 벗어나면 소리를 끄고, 돌아오면 다시 켠다
