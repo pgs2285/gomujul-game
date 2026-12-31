@@ -5,8 +5,8 @@ const $=i=>document.getElementById(i),R=n=>Math.floor(Math.random()*n),pick=a=>a
 const W=9,H=12,GW=W+.5,GH=H*.925+.275,TIME=60,STAR=9,MAX=26,TOTAL=300,SLACK=.3,TIGHT=.42; // TIGHT: 줄이 떨리기 시작하는 지점
 const STEP=[[12,3,'싹쓸이!'],[8,2,'콰광!'],[5,1,'펑!']]; // [묶은 개수, 덤 배수, 이름]
 const step=n=>STEP.find(a=>n>=a[0])||[0,0,''];
-const BAND=.32,TANK=40,FILL=3.4,LEAST=8; // 고무줄 총량, 초당 회복량, 바닥나도 언제나 쓸 수 있는 길이(칸)
-const back=n=>n>=8?1:n>=5?.6:n===4?.3:n===3?.2:0; // 묶은 개수별로 돌려받는 비율 (12개부터는 가득 채움)
+const BAND=.32,TANK=40,FILL=.8,LEAST=8; // 고무줄 총량, 초당 회복량, 바닥나도 언제나 쓸 수 있는 길이(칸)
+const back=n=>n>=8?1:n>=5?.6:n===4?.3:n===3?.2:n===2?.1:0; // 묶은 개수별로 돌려받는 비율 (12개부터는 가득 채움)
 // MAX: 고무줄 한계 길이(칸)
 const COL=['#ff5147','#36a4ff','#ffc928','#3ecf6e','#c77dff'],DARK=['#a81f1f','#1257a6','#b07400','#127a3a','#7130b0'];
 const cv=$('c'),gx=cv.getContext('2d'),hc=$('hc'),hx2=hc.getContext('2d');let x=gx;let S=50,DPR=1; // S: 한 칸 크기
@@ -22,7 +22,7 @@ const near=(r,c)=>it.find(p=>p.r===r&&p.c===c);
 function color(r,c){
   const n=4;
   if(Math.random()<.42){const q=[near(r+1,c),near(r+1,c+(r%2?1:-1)),near(r,c-1)].filter(p=>p&&p.k<n);if(q.length)return pick(q).k}
-  return Math.random()<.035?STAR:R(n);
+  return R(n);
 }
 function settle(){
   const top=[];for(let c=0;c<W;c++){let r=H-1;it.filter(p=>p.c===c).sort((a,b)=>b.r-a.r).forEach(p=>{p.r=r--});top[c]=r}
@@ -73,7 +73,7 @@ function kick(e,c){e.classList.remove(c);void e.offsetWidth;e.classList.add(c)}
 function snap(t){tank=Math.max(0,tank-len*.5);cur.bad.forEach(p=>p.w=1);if(!calm&&vis.length>3){const T=len/MAX,m=vis.length>>1;fx.push({t:0,d:.75,type:'rope',P:vis.map((q,i)=>{const a=vis[Math.max(0,i-1)],b=vis[Math.min(vis.length-1,i+1)],e=(i<m?1:-1)*(1-Math.abs(i-m)/m);return{x:q.x,y:q.y,vx:(a.x-b.x)*e*(14+T*22)+(Math.random()-.5)*3,vy:(a.y-b.y)*e*(14+T*22)-2-Math.random()*3}}),m})}path=null;shake=.25;say(t);twang(95,.12,.35)}
 function pop(){
   const T=Math.min(1,len/MAX),ex=cur.ex||[],s=cur.s,n=s.length,sp=step(n),k=cur.k===STAR?0:cur.k,mx=s.reduce((a,p)=>a+p.x,0)/n,my=s.reduce((a,p)=>a+p.y,0)/n;let H0=n>2?hull(s.map(p=>({x:p.x,y:p.y}))):s.map(p=>({x:p.x,y:p.y}));if(H0.length<1)H0=[{x:mx,y:my}];
-  const all=n+ex.length;pops++;gone+=all;if(sp[1]>2)tank=TANK;else tank=Math.max(0,tank-len*(1-back(n)));if(n>2)kick(document.querySelector('.band'),'gain');most=Math.max(most,all);it=it.filter(p=>!s.includes(p)&&!ex.includes(p));const rest=TOTAL-gone;fx.push({t:0,d:calm?.05:BAND,type:'band',P:vis.length>3?vis:path,H:H0,s,x:mx,y:my,k,n,T,ex,sp,all});path=null;
+  const all=n+ex.length;pops++;gone+=all;if(sp[1]>2)tank=TANK;else tank=Math.max(0,tank-len*(1-back(n)));if(n>1)kick(document.querySelector('.band'),'gain');most=Math.max(most,all);it=it.filter(p=>!s.includes(p)&&!ex.includes(p));const rest=TOTAL-gone;fx.push({t:0,d:calm?.05:BAND,type:'band',P:vis.length>3?vis:path,H:H0,s,x:mx,y:my,k,n,T,ex,sp,all});path=null;
   twang(150+T*170,.07+T*.05);if(!rest)return finish(true);
   say(rest<=15?`${rest}개만 더!`:sp[1]?sp[1]>2?'싹쓸이! 고무줄이 가득 찼어요':sp[1]>1?`${all}개 콰광! 고무줄을 돌려받았어요`:`${n}개 묶어서 ${all}개가 터졌어요!`:n===4?'하나만 더 묶었으면 폭발!':tank<LEAST?'고무줄이 얼마 없어요. 크게 묶으면 돌려받아요!':'5개부터는 주변까지 터져요');
 }
